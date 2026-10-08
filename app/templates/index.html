@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ServoMate</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="app-wrapper">
+        <header class="app-header">
+            <div class="header-content">
+                <h1>ServoMate</h1>
+                <p>New South Wales Fuel Intelligence</p>
+            </div>
+            <div class="header-actions">
+                {% if not has_location %}
+                <button id="locate-btn" class="glass-btn primary" onclick="getLocation()">
+                    <span class="icon">📍</span> Use My Location
+                </button>
+                {% else %}
+                <div class="location-badge">
+                    <span class="icon">📍</span> Location Active
+                </div>
+                {% endif %}
+            </div>
+        </header>
+
+        <main class="app-main">
+            <!-- Spike Prediction -->
+            <section class="glass-panel prediction-panel {% if prediction.imminent_spike %}alert{% else %}safe{% endif %}">
+                <div class="panel-header">
+                    <h2>Fuel Cycle Forecast</h2>
+                    <span class="status-tag">{{ prediction.recommendation }}</span>
+                </div>
+                <div class="prediction-meter">
+                    <div class="meter-labels">
+                        <span>Low Risk</span>
+                        <span>Spike Imminent ({{ prediction.probability }}%)</span>
+                    </div>
+                    <div class="meter-bar">
+                        <div class="meter-fill" style="width: {{ prediction.probability }}%"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Fuel Type Selector -->
+            <section class="fuel-selector">
+                <button class="fuel-btn {% if current_fuel == 'U91' %}active{% endif %}" onclick="changeFuel('U91')">Unleaded 91</button>
+                <button class="fuel-btn {% if current_fuel == 'E10' %}active{% endif %}" onclick="changeFuel('E10')">E10</button>
+                <button class="fuel-btn {% if current_fuel == 'P98' %}active{% endif %}" onclick="changeFuel('P98')">Premium 98</button>
+                <button class="fuel-btn {% if current_fuel == 'DL' %}active{% endif %}" onclick="changeFuel('DL')">Diesel</button>
+            </section>
+
+            <!-- Stats Grid -->
+            <section class="stats-grid">
+                <div class="glass-panel stat-card">
+                    <div class="stat-icon best-price-icon">
+                        <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                    </div>
+                    <div class="stat-details">
+                        <h4>Lowest Price</h4>
+                        {% if cheapest %}
+                            <div class="stat-value">{{ cheapest.price }}<span>c</span></div>
+                            <div class="stat-subtext">{{ cheapest.name }}</div>
+                        {% else %}
+                            <div class="stat-value">--</div>
+                            <div class="stat-subtext">No data available</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="glass-panel stat-card">
+                    <div class="stat-icon nearest-icon">
+                        <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                    </div>
+                    <div class="stat-details">
+                        <h4>Nearest Station</h4>
+                        {% if closest %}
+                            <div class="stat-value">{{ closest.price }}<span>c</span></div>
+                            <div class="stat-subtext">{{ closest.name }} • {{ closest.dist }} km away</div>
+                        {% else %}
+                            <div class="stat-value">--</div>
+                            <div class="stat-subtext">Location required</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </section>
+
+            <!-- Interactive Map -->
+            <section class="glass-panel map-panel">
+                <div class="map-container">
+                    {{ map_html | safe }}
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        function getLocation() {
+            const btn = document.getElementById('locate-btn');
+            if(btn) {
+                btn.innerHTML = `<span class="icon">⌛</span> Locating...`;
+                btn.disabled = true;
+            }
+            
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(position) {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+                    const urlParams = new URLSearchParams(window.location.search);
+                    urlParams.set('lat', lat);
+                    urlParams.set('lng', lng);
+                    window.location.search = urlParams.toString();
+                }, function(error) {
+                    console.log("Geolocation error: ", error);
+                    alert("Could not get location. Please ensure location services are enabled.");
+                    if(btn) {
+                        btn.innerHTML = `<span class="icon">📍</span> Use My Location`;
+                        btn.disabled = false;
+                    }
+                });
+            } else {
+                alert("Geolocation is not supported by this browser.");
+                if(btn) {
+                    btn.innerHTML = `<span class="icon">📍</span> Use My Location`;
+                    btn.disabled = false;
+                }
+            }
+        }
+
+        function changeFuel(fuel) {
+            const urlParams = new URLSearchParams(window.location.search);
+            urlParams.set('fuel', fuel);
+            window.location.search = urlParams.toString();
+        }
+    </script>
+</body>
+</html>
