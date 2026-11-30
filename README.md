@@ -34,7 +34,7 @@ Predictive Fuel Cycle Tracker & Dashboard for New South Wales.
    ```bash
    cp .env.example .env
    ```
-   In `.env`, set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and a unique random `SESSION_SECRET`. Set `COOKIE_SECURE=true` when serving the app over HTTPS. Keep the service-role key and all provider credentials server-side; never put them in HTML or browser JavaScript.
+   In `.env`, set `SUPABASE_URL`, either `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and a unique random `SESSION_SECRET`. Set `COOKIE_SECURE=true` when serving the app over HTTPS. Keep the service-role key and all provider credentials server-side; never put them in HTML or browser JavaScript. The Vercel Supabase integration provides `SUPABASE_PUBLISHABLE_KEY`, which the app accepts as a fallback.
 
    In the Supabase dashboard, enable email confirmations and configure the project Site URL and allowed redirect URLs for the host serving ServoMate. Then run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor. The profile table is protected by row-level security; the server-only service key is used for shared vehicle reference caching.
 
