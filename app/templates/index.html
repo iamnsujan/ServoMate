@@ -63,17 +63,22 @@
                     <span class="status-tag">{{ profile.consumption_l_per_100km }} L/100 km · {{ profile.tank_capacity_l }} L tank</span>
                 </div>
                 <form class="trip-form" action="/plan" method="post">
-                    <label>Starting point
-                        <input type="text" name="origin" placeholder="e.g. Sydney Town Hall" required>
-                    </label>
-                    <label>Destination
-                        <input type="text" name="destination" placeholder="e.g. Canberra" required>
-                    </label>
+                    <div class="location-field">
+                        <label for="origin-input">Starting point</label>
+                        <input id="origin-input" type="text" name="origin" placeholder="e.g. Sydney Town Hall" autocomplete="off" maxlength="200" aria-autocomplete="list" aria-controls="origin-suggestions" aria-expanded="false" required>
+                        <ul id="origin-suggestions" class="location-suggestions" role="list" hidden></ul>
+                    </div>
+                    <div class="location-field">
+                        <label for="destination-input">Destination</label>
+                        <input id="destination-input" type="text" name="destination" placeholder="e.g. Canberra" autocomplete="off" maxlength="200" aria-autocomplete="list" aria-controls="destination-suggestions" aria-expanded="false" required>
+                        <ul id="destination-suggestions" class="location-suggestions" role="list" hidden></ul>
+                    </div>
                     <label>Fuel remaining (litres)
                         <input type="number" name="current_fuel_l" min="0" max="{{ profile.tank_capacity_l }}" step="0.1" placeholder="e.g. 20" required>
                     </label>
                     <button class="glass-btn primary" type="submit">Find fuel on my route</button>
                 </form>
+                <p class="field-hint">Type at least 3 characters for Australian location suggestions from community-maintained OpenStreetMap data.</p>
                 <p class="route-disclaimer">Uses your vehicle’s {{ fuel_options[profile.preferred_fuel] }} preference and keeps a {{ 15 }}% estimated range reserve.</p>
                 {% if route_error %}<p class="form-message error">{{ route_error }}</p>{% endif %}
                 {% if route_plan %}
@@ -178,6 +183,88 @@
             urlParams.set('fuel', fuel);
             window.location.search = urlParams.toString();
         }
+
+        function setupLocationAutocomplete(inputId, suggestionsId) {
+            const input = document.getElementById(inputId);
+            const suggestions = document.getElementById(suggestionsId);
+            let debounceTimer;
+            let controller;
+
+            function closeSuggestions() {
+                suggestions.hidden = true;
+                input.setAttribute("aria-expanded", "false");
+            }
+
+            function showMessage(message) {
+                const item = document.createElement("li");
+                item.className = "location-suggestion-status";
+                item.setAttribute("role", "status");
+                item.textContent = message;
+                suggestions.replaceChildren(item);
+                suggestions.hidden = false;
+                input.setAttribute("aria-expanded", "true");
+            }
+
+            input.addEventListener("input", () => {
+                clearTimeout(debounceTimer);
+                controller?.abort();
+                suggestions.replaceChildren();
+                closeSuggestions();
+
+                const query = input.value.trim();
+                if (query.length < 3) return;
+
+                debounceTimer = setTimeout(async () => {
+                    controller = new AbortController();
+                    try {
+                        const response = await fetch(`/api/locations?q=${encodeURIComponent(query)}`, {
+                            signal: controller.signal
+                        });
+                        const locations = await response.json();
+                        if (!response.ok) {
+                            throw new Error(locations.detail || "Location search failed.");
+                        }
+                        if (input.value.trim() !== query) return;
+                        if (!Array.isArray(locations)) {
+                            throw new Error("Location search returned an invalid response.");
+                        }
+                        if (locations.length === 0) {
+                            showMessage("No Australian locations found.");
+                            return;
+                        }
+
+                        for (const location of locations) {
+                            const item = document.createElement("li");
+                            const button = document.createElement("button");
+                            button.type = "button";
+                            button.textContent = location;
+                            button.addEventListener("click", () => {
+                                input.value = location;
+                                closeSuggestions();
+                                input.focus();
+                            });
+                            item.append(button);
+                            suggestions.append(item);
+                        }
+                        suggestions.hidden = false;
+                        input.setAttribute("aria-expanded", "true");
+                    } catch (error) {
+                        if (error.name === "AbortError") return;
+                        showMessage(error.message || "Location search failed.");
+                    }
+                }, 600);
+            });
+
+            input.addEventListener("keydown", (event) => {
+                if (event.key === "Escape") closeSuggestions();
+            });
+            document.addEventListener("click", (event) => {
+                if (!input.parentElement.contains(event.target)) closeSuggestions();
+            });
+        }
+
+        setupLocationAutocomplete("origin-input", "origin-suggestions");
+        setupLocationAutocomplete("destination-input", "destination-suggestions");
     </script>
 </body>
 </html>
