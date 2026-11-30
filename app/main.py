@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlencode
 
 import pandas as pd
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -16,7 +16,7 @@ load_dotenv()
 from app.services.analytics import calculate_distances, predict_fuel_spike, process_fuel_data
 from app.services.fuel_api import fetch_fuel_data, get_dummy_data
 from app.services.map_generator import generate_cheapest_stations_map
-from app.services.route_planner import RoutePlanningError, plan_refuel
+from app.services.route_planner import RoutePlanningError, plan_refuel, search_locations
 from app.services.supabase_service import (
     SupabaseError,
     get_vehicle_profile,
@@ -408,3 +408,22 @@ async def get_prediction():
     raw_data = fetch_fuel_data() or get_dummy_data()
     df = process_fuel_data(raw_data)
     return predict_fuel_spike(df)
+
+
+@app.get("/api/locations")
+async def get_location_suggestions(request: Request, q: str = ""):
+    query = q.strip()
+    if len(query) < 3:
+        return []
+    if len(query) > 200:
+        raise HTTPException(status_code=400, detail="Location search must be 200 characters or fewer.")
+    try:
+        identity = _identity(request)
+    except SupabaseError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+    if not identity:
+        raise HTTPException(status_code=401, detail="Sign in to search locations.")
+    try:
+        return search_locations(query)
+    except RoutePlanningError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
