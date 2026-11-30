@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 
-from app.services.route_planner import plan_refuel, search_locations
+from app.services.route_planner import _geocode, plan_refuel, search_locations
 from app.services.vehicle_data import _match_efficiency
 
 
@@ -88,6 +88,23 @@ class LocationSearchTests(unittest.TestCase):
             locations,
             ["Canberra, Australian Capital Territory, 2600, Australia"],
         )
+        self.assertEqual(get.call_args.kwargs["params"]["countrycode"], "AU")
+
+    @patch("app.services.route_planner.requests.get")
+    def test_geocodes_with_photon_australian_coordinates(self, get):
+        response = Mock()
+        response.ok = True
+        response.json.return_value = {
+            "features": [
+                {
+                    "properties": {"countrycode": "AU"},
+                    "geometry": {"coordinates": [149.1, -35.3]},
+                }
+            ]
+        }
+        get.return_value = response
+
+        self.assertEqual(_geocode("Canberra, Australian Capital Territory"), (-35.3, 149.1))
         self.assertEqual(get.call_args.kwargs["params"]["countrycode"], "AU")
 
 
