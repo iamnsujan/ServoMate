@@ -40,7 +40,7 @@ Predictive Fuel Cycle Tracker & Dashboard for New South Wales.
 
 5. **Configure data providers**
    - To fetch model fuel-consumption references from the Australian Green Vehicle Guide, set `GVG_LOGIN` and `GVG_PASSWORD` if you have authorized web-service credentials. Lookup results are cached in Supabase. If lookup is unavailable, enter the vehicle's observed L/100 km manually. GVG values are ADR test-cycle references, not a promise of real-world consumption; confirm the service's data-use terms before caching or redistributing its data.
-   - The route planner uses public Nominatim geocoding and OSRM routing over OpenStreetMap data, and the map uses OpenStreetMap tiles. Set `APP_USER_AGENT` to a descriptive app identifier with contact details. Public endpoints have usage policies and no production SLA; configure hosted providers before deploying for significant traffic.
+   - Starting-point and destination suggestions use Photon with an Australia filter; submitted places are geocoded with Nominatim and routed by OSRM, all using OpenStreetMap data. The map also uses OpenStreetMap tiles. Public endpoints have usage policies, community-maintained coverage, and no production SLA; configure hosted providers before deploying for significant traffic. Set `APP_USER_AGENT` to a descriptive app identifier with contact details.
    - Configure `NSW_AUTH_HEADER` with your NSW FuelCheck Basic Auth value to use live fuel prices. Without it, the dashboard uses sample data.
 
 6. **Run the Application**
