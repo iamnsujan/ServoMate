@@ -7,6 +7,7 @@ from typing import Any
 import requests
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+PHOTON_URL = "https://photon.komoot.io/api/"
 OSRM_URL = os.getenv("OSRM_URL", "https://router.project-osrm.org")
 USER_AGENT = os.getenv("APP_USER_AGENT", "ServoMate/1.0 (fuel route planning)")
 FUEL_RESERVE_RATIO = 0.15
@@ -16,6 +17,51 @@ _last_geocoding_request = 0.0
 
 class RoutePlanningError(Exception):
     pass
+
+
+def search_locations(query: str, limit: int = 5) -> list[str]:
+    global _last_geocoding_request
+    with _geocoding_lock:
+        wait_seconds = 1 - (time.monotonic() - _last_geocoding_request)
+        if wait_seconds > 0:
+            time.sleep(wait_seconds)
+        _last_geocoding_request = time.monotonic()
+        try:
+            response = requests.get(
+                PHOTON_URL,
+                params={"q": query, "countrycode": "AU", "limit": limit, "lang": "en"},
+                headers={"User-Agent": USER_AGENT},
+                timeout=15,
+            )
+        except requests.RequestException as error:
+            raise RoutePlanningError(f"Location search could not reach OpenStreetMap: {error}") from error
+    if not response.ok:
+        raise RoutePlanningError(f"Location search failed with HTTP {response.status_code}.")
+    try:
+        features = response.json()["features"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise RoutePlanningError("OpenStreetMap returned an unreadable location result.") from error
+
+    locations = []
+    for feature in features:
+        properties = feature.get("properties", {})
+        if properties.get("countrycode", "").upper() != "AU":
+            continue
+        primary = properties.get("name") or " ".join(
+            part for part in (properties.get("housenumber"), properties.get("street")) if part
+        )
+        if not primary:
+            continue
+        parts = [primary]
+        for field in ("city", "district", "state", "postcode"):
+            part = properties.get(field)
+            if part and part not in parts:
+                parts.append(part)
+        parts.append("Australia")
+        label = ", ".join(parts)
+        if label not in locations:
+            locations.append(label)
+    return locations
 
 
 def _geocode(address: str) -> tuple[float, float]:
