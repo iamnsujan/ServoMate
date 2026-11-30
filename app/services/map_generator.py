@@ -1,11 +1,5 @@
-import os
 import folium
 import pandas as pd
-from dotenv import load_dotenv
-
-load_dotenv()
-
-CARTO_API_KEY = os.getenv("CARTO_API_KEY", "")
 
 def generate_cheapest_stations_map(df: pd.DataFrame, top_n: int = 10, fuel_type: str = "U91", user_lat: float = None, user_lng: float = None) -> str:
     """
@@ -14,11 +8,7 @@ def generate_cheapest_stations_map(df: pd.DataFrame, top_n: int = 10, fuel_type:
     """
     center_coords = [user_lat, user_lng] if user_lat and user_lng else [-33.8688, 151.2093]
     
-    if CARTO_API_KEY:
-        tiles_url = f"https://basemaps.cartocdn.com/rastertiles/voyager/{{z}}/{{x}}/{{y}}.png?key={CARTO_API_KEY}"
-        m = folium.Map(location=center_coords, zoom_start=12, tiles=tiles_url, attr='&copy; <a href="https://carto.com/attributions">CARTO</a>')
-    else:
-        m = folium.Map(location=center_coords, zoom_start=12, tiles="CartoDB positron")
+    m = folium.Map(location=center_coords, zoom_start=12, tiles="OpenStreetMap")
         
     if df.empty:
         return m._repr_html_()
