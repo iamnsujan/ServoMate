@@ -8,7 +8,7 @@ Predictive Fuel Cycle Tracker & Dashboard for New South Wales.
 - **Vehicle-aware Planning**: Fuel preference, vehicle tank capacity, and fuel-consumption estimates inform route refuelling suggestions.
 - **Route Planning**: OpenStreetMap-based driving routes with fuel stations screened against the vehicle's estimated range.
 - **Data Analytics Pipeline**: Pandas-powered processing to clean API responses and an extensible Engine for predicting price spikes.
-- **Interactive Mapping**: Folium-generated map showing the top 10 cheapest stations in Sydney.
+- **Interactive Mapping**: Folium-generated OpenStreetMap map showing the top 10 cheapest stations in Sydney.
 - **Premium UI**: Modern, glassmorphism-styled dashboard using HTML/CSS (Vanilla).
 
 ## Setup Instructions
@@ -40,7 +40,7 @@ Predictive Fuel Cycle Tracker & Dashboard for New South Wales.
 
 5. **Configure data providers**
    - To fetch model fuel-consumption references from the Australian Green Vehicle Guide, set `GVG_LOGIN` and `GVG_PASSWORD` if you have authorized web-service credentials. Lookup results are cached in Supabase. If lookup is unavailable, enter the vehicle's observed L/100 km manually. GVG values are ADR test-cycle references, not a promise of real-world consumption; confirm the service's data-use terms before caching or redistributing its data.
-   - The route planner uses public Nominatim geocoding and OSRM routing over OpenStreetMap data. Set `APP_USER_AGENT` to a descriptive app identifier with contact details. Public endpoints have usage policies and no production SLA; configure a hosted provider before deploying for significant traffic.
+   - The route planner uses public Nominatim geocoding and OSRM routing over OpenStreetMap data, and the map uses OpenStreetMap tiles. Set `APP_USER_AGENT` to a descriptive app identifier with contact details. Public endpoints have usage policies and no production SLA; configure hosted providers before deploying for significant traffic.
    - Configure `NSW_AUTH_HEADER` with your NSW FuelCheck Basic Auth value to use live fuel prices. Without it, the dashboard uses sample data.
 
 6. **Run the Application**
