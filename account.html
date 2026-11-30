@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in · ServoMate</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <main class="account-wrapper">
+        <header class="account-heading">
+            <h1>ServoMate</h1>
+            <p>Your fuel plan, matched to your vehicle.</p>
+        </header>
+        {% if notice %}<p class="form-message success">{{ notice }}</p>{% endif %}
+        {% if error %}<p class="form-message error">{{ error }}</p>{% endif %}
+        <div class="auth-grid">
+            <section class="glass-panel auth-panel">
+                <h2>Sign in</h2>
+                <form action="/auth/login" method="post" class="stacked-form">
+                    <label>Email
+                        <input type="email" name="email" autocomplete="email" required>
+                    </label>
+                    <label>Password
+                        <input type="password" name="password" autocomplete="current-password" required>
+                    </label>
+                    <button class="glass-btn primary" type="submit">Sign in</button>
+                </form>
+            </section>
+            <section class="glass-panel auth-panel">
+                <h2>Create account</h2>
+                <p>We’ll send a confirmation link to your email.</p>
+                <form action="/auth/signup" method="post" class="stacked-form">
+                    <label>Email
+                        <input type="email" name="email" autocomplete="email" required>
+                    </label>
+                    <label>Password <span class="field-hint">(at least 8 characters)</span>
+                        <input type="password" name="password" autocomplete="new-password" minlength="8" required>
+                    </label>
+                    <button class="glass-btn primary" type="submit">Create account</button>
+                </form>
+            </section>
+        </div>
+    </main>
+</body>
+</html>
