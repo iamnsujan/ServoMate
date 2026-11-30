@@ -6,26 +6,25 @@ from typing import Any
 
 import requests
 
-NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 PHOTON_URL = "https://photon.komoot.io/api/"
 OSRM_URL = os.getenv("OSRM_URL", "https://router.project-osrm.org")
 USER_AGENT = os.getenv("APP_USER_AGENT", "ServoMate/1.0 (fuel route planning)")
 FUEL_RESERVE_RATIO = 0.15
 _geocoding_lock = threading.Lock()
-_last_geocoding_request = 0.0
+_last_location_request = 0.0
 
 
 class RoutePlanningError(Exception):
     pass
 
 
-def search_locations(query: str, limit: int = 5) -> list[str]:
-    global _last_geocoding_request
+def _photon_features(query: str, limit: int) -> list[dict[str, Any]]:
+    global _last_location_request
     with _geocoding_lock:
-        wait_seconds = 1 - (time.monotonic() - _last_geocoding_request)
+        wait_seconds = 1 - (time.monotonic() - _last_location_request)
         if wait_seconds > 0:
             time.sleep(wait_seconds)
-        _last_geocoding_request = time.monotonic()
+        _last_location_request = time.monotonic()
         try:
             response = requests.get(
                 PHOTON_URL,
@@ -38,14 +37,38 @@ def search_locations(query: str, limit: int = 5) -> list[str]:
     if not response.ok:
         raise RoutePlanningError(f"Location search failed with HTTP {response.status_code}.")
     try:
-        features = response.json()["features"]
-    except (ValueError, KeyError, TypeError) as error:
+        features = response.json().get("features")
+        if not isinstance(features, list):
+            raise ValueError("features must be a list")
+    except (ValueError, AttributeError) as error:
         raise RoutePlanningError("OpenStreetMap returned an unreadable location result.") from error
+    return features
 
+
+def _australian_coordinates(feature: dict[str, Any]) -> tuple[float, float] | None:
+    properties = feature.get("properties")
+    geometry = feature.get("geometry")
+    if not isinstance(properties, dict) or str(properties.get("countrycode", "")).upper() != "AU":
+        return None
+    coordinates = geometry.get("coordinates") if isinstance(geometry, dict) else None
+    if not isinstance(coordinates, list) or len(coordinates) < 2:
+        return None
+    try:
+        longitude, latitude = float(coordinates[0]), float(coordinates[1])
+    except (TypeError, ValueError):
+        return None
+    if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+        return None
+    return latitude, longitude
+
+
+def search_locations(query: str, limit: int = 5) -> list[str]:
     locations = []
-    for feature in features:
-        properties = feature.get("properties", {})
-        if properties.get("countrycode", "").upper() != "AU":
+    for feature in _photon_features(query, limit):
+        if not isinstance(feature, dict):
+            continue
+        properties = feature.get("properties")
+        if not isinstance(properties, dict) or _australian_coordinates(feature) is None:
             continue
         primary = properties.get("name") or " ".join(
             part for part in (properties.get("housenumber"), properties.get("street")) if part
@@ -65,30 +88,12 @@ def search_locations(query: str, limit: int = 5) -> list[str]:
 
 
 def _geocode(address: str) -> tuple[float, float]:
-    global _last_geocoding_request
-    with _geocoding_lock:
-        wait_seconds = 1 - (time.monotonic() - _last_geocoding_request)
-        if wait_seconds > 0:
-            time.sleep(wait_seconds)
-        _last_geocoding_request = time.monotonic()
-        try:
-            response = requests.get(
-                NOMINATIM_URL,
-                params={"q": address, "format": "jsonv2", "limit": 1, "countrycodes": "au"},
-                headers={"User-Agent": USER_AGENT},
-                timeout=15,
-            )
-        except requests.RequestException as error:
-            raise RoutePlanningError(f"Address lookup could not reach OpenStreetMap: {error}") from error
-    if not response.ok:
-        raise RoutePlanningError(f"Address lookup failed with HTTP {response.status_code}.")
-    try:
-        results = response.json()
-    except ValueError as error:
-        raise RoutePlanningError("OpenStreetMap returned an unreadable address result.") from error
-    if not results:
-        raise RoutePlanningError(f"Could not find an Australian address for '{address}'.")
-    return float(results[0]["lat"]), float(results[0]["lon"])
+    for feature in _photon_features(address, limit=1):
+        if isinstance(feature, dict):
+            coordinates = _australian_coordinates(feature)
+            if coordinates is not None:
+                return coordinates
+    raise RoutePlanningError(f"Could not find an Australian address for '{address}'.")
 
 
 def _point_route_distance(
