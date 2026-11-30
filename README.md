@@ -15,7 +15,7 @@ Predictive Fuel Cycle Tracker & Dashboard for New South Wales.
 
 1. **Clone the repository / Enter the directory**
    ```bash
-   cd /Users/sujanneupane/Desktop/projects/ServoMate
+   cd ServoMate
    ```
 
 2. **Create a virtual environment (Optional but recommended)**
