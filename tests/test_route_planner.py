@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 
-from app.services.route_planner import plan_refuel
+from app.services.route_planner import plan_refuel, search_locations
 from app.services.vehicle_data import _match_efficiency
 
 
@@ -56,6 +56,39 @@ class RoutePlannerTests(unittest.TestCase):
         self.assertEqual(result["reserve_percent"], 15)
         self.assertEqual(result["recommendation"]["name"], "Reachable cheap station")
         self.assertEqual(len(result["alternatives"]), 2)
+
+
+class LocationSearchTests(unittest.TestCase):
+    @patch("app.services.route_planner.requests.get")
+    def test_suggests_only_australian_locations(self, get):
+        response = Mock()
+        response.ok = True
+        response.json.return_value = {
+            "features": [
+                {
+                    "properties": {
+                        "name": "Canberra",
+                        "state": "Australian Capital Territory",
+                        "postcode": "2600",
+                        "countrycode": "AU",
+                    },
+                    "geometry": {"coordinates": [149.1, -35.3]},
+                },
+                {
+                    "properties": {"name": "Canberra", "countrycode": "US"},
+                    "geometry": {"coordinates": [-122.3, 47.6]},
+                },
+            ]
+        }
+        get.return_value = response
+
+        locations = search_locations("Canberra")
+
+        self.assertEqual(
+            locations,
+            ["Canberra, Australian Capital Territory, 2600, Australia"],
+        )
+        self.assertEqual(get.call_args.kwargs["params"]["countrycode"], "AU")
 
 
 class VehicleDataTests(unittest.TestCase):
