@@ -129,6 +129,52 @@ button {
     margin-bottom: 2rem;
 }
 
+.weekly-forecast {
+    margin-top: 1.8rem;
+    padding-top: 1.4rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.weekly-forecast h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.35rem;
+}
+
+.forecast-note {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin-bottom: 0.8rem;
+}
+
+.forecast-chart {
+    height: 240px;
+    position: relative;
+}
+
+.forecast-table-wrap {
+    overflow-x: auto;
+    margin-top: 0.8rem;
+}
+
+.forecast-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    text-align: left;
+}
+
+.forecast-table th,
+.forecast-table td {
+    padding: 0.55rem 0.7rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+}
+
+.forecast-table thead th {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
 .panel-header {
     display: flex;
     justify-content: space-between;
@@ -302,6 +348,21 @@ button {
 /* Map Panel */
 .map-panel {
     padding: 0.5rem;
+}
+
+.map-heading {
+    padding: 0.9rem 1rem 0.7rem;
+}
+
+.map-heading h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.map-heading p {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin-top: 0.2rem;
 }
 
 .map-container {

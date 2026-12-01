@@ -13,7 +13,12 @@ from starlette.middleware.sessions import SessionMiddleware
 
 load_dotenv()
 
-from app.services.analytics import calculate_distances, predict_fuel_spike, process_fuel_data
+from app.services.analytics import (
+    build_weekly_forecast,
+    calculate_distances,
+    predict_fuel_spike,
+    process_fuel_data,
+)
 from app.services.fuel_api import fetch_fuel_data, get_dummy_data
 from app.services.map_generator import generate_cheapest_stations_map
 from app.services.route_planner import RoutePlanningError, plan_refuel, search_locations
@@ -136,6 +141,7 @@ def _dashboard_context(
     selected_fuel = fuel if fuel in FUEL_OPTIONS else profile.get("preferred_fuel", "U91")
     selected_fuel = selected_fuel if selected_fuel in FUEL_OPTIONS else "U91"
     fuel_df = df[df["fueltype"] == selected_fuel] if not df.empty and "fueltype" in df.columns else pd.DataFrame()
+    weekly_forecast = build_weekly_forecast(fuel_df, selected_fuel)
     cheapest = None
     closest = None
 
@@ -169,6 +175,7 @@ def _dashboard_context(
             "profile": profile,
             "fuel_options": FUEL_OPTIONS,
             "prediction": prediction,
+            "weekly_forecast": weekly_forecast,
             "map_html": map_html,
             "has_location": lat is not None and lng is not None,
             "current_fuel": selected_fuel,

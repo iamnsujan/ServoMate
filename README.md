@@ -7,8 +7,8 @@ Predictive Fuel Cycle Tracker & Dashboard for New South Wales.
 - **Supabase Accounts**: Email/password sign-up with email confirmation and per-user vehicle profiles.
 - **Vehicle-aware Planning**: Fuel preference, vehicle tank capacity, and fuel-consumption estimates inform route refuelling suggestions.
 - **Route Planning**: OpenStreetMap-based driving routes with fuel stations screened against the vehicle's estimated range.
-- **Data Analytics Pipeline**: Pandas-powered processing to clean API responses and an extensible Engine for predicting price spikes.
-- **Interactive Mapping**: Folium-generated OpenStreetMap map showing the top 10 cheapest stations in Sydney.
+- **Data Analytics Pipeline**: Pandas-powered processing to clean API responses, show daily actual and estimated fuel prices for the current week, and predict price spikes.
+- **Interactive Mapping**: Folium-generated OpenStreetMap map showing the top 10 cheapest stations and, when a location is set, the top 10 nearest stations.
 - **Premium UI**: Modern, glassmorphism-styled dashboard using HTML/CSS (Vanilla).
 
 ## Setup Instructions
@@ -42,6 +42,8 @@ Predictive Fuel Cycle Tracker & Dashboard for New South Wales.
    - To fetch model fuel-consumption references from the Australian Green Vehicle Guide, set `GVG_LOGIN` and `GVG_PASSWORD` if you have authorized web-service credentials. Lookup results are cached in Supabase. If lookup is unavailable, enter the vehicle's observed L/100 km manually. GVG values are ADR test-cycle references, not a promise of real-world consumption; confirm the service's data-use terms before caching or redistributing its data.
    - Starting-point and destination suggestions and geocoding use Photon with an Australia filter; routes use OSRM, all using OpenStreetMap data. The map also uses OpenStreetMap tiles. Public endpoints have usage policies, community-maintained coverage, and no production SLA; configure hosted providers before deploying for significant traffic. Set `APP_USER_AGENT` to a descriptive app identifier with contact details.
    - Configure `NSW_AUTH_HEADER` with your NSW FuelCheck Basic Auth value to use live fuel prices. Without it, the dashboard uses sample data.
+
+Weekly actual prices are daily averages of timestamped station prices. Estimates from today onward carry forward the latest available average and use this week's observed trend when available. They are indicative estimates, not an ML forecast or a record of historical prices.
 
 6. **Run the Application**
    ```bash
