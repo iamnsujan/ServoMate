@@ -15,7 +15,7 @@
 - The v2 full snapshot includes both NSW and TAS. Keep NSW stations only. The real snapshot also included 900 non-positive price records; validate their numeric shape, log their count, and omit them rather than allowing them into ranking or database writes.
 - Use the station `code` as the normalized station ID because the price records and station-specific endpoint refer to `stationcode`/station code. The provider does not include separate `suburb` or `postcode` fields in the observed station shape; leave those optional rather than deriving them unreliably from address text.
 - Cache nearby results for five minutes, full snapshots for ten minutes, and reference data for six hours. On a provider error, reuse an in-process snapshot for at most seven days and visibly label its last successful fetch time. Do not substitute fabricated station data.
-- Configure Vercel Cron every two hours. Vercel's current plan documentation says Hobby allows only daily schedules; this interval requires a plan that supports more frequent cron runs.
+- The production Vercel Cron schedule is daily at 00:00 UTC (`0 0 * * *`) because the Hobby deployment rejected the requested two-hour schedule. Restore `0 */2 * * *` after upgrading to a plan that supports more frequent runs.
 - The API portal lists 2,500 monthly calls for the free tier and a custom service licensing agreement for Premium. The retrieved terms do not explicitly confirm commercial/app-store redistribution. Obtain written approval from the NSW API team before launch; attribution alone is not treated as sufficient approval.
 - The location endpoint returned HTTP 200 with zero stations/prices for Sydney and postcode 2000, both with and without a reference point. The server route therefore geocodes an empty location result and retries through the verified nearby endpoint, explicitly labelling that fallback and its radius. If the location cannot be matched or the nearby request fails, it returns an error rather than silent empty data.
 
@@ -27,6 +27,10 @@
 - The pure model detects a cycle using detrended autocorrelation over candidate lags, compares seasonal-naive against seasonal-naive plus a robust exponentially weighted trend using rolling 7-day backtests, and reports MAE/MAPE. The selected model's empirical 80th-percentile absolute backtest error forms the forecast band; limited histories use observed daily changes and retain the limited-data label.
 - Removed the old fixed-price spike thresholds and current-snapshot linear projections from the dashboard. The dashboard now tells users why a regional forecast is not shown rather than presenting a heuristic as a real forecast.
 - Live regional history remains unavailable until `supabase/schema.sql` is applied and scheduled snapshot ingestion has run. The database RPC and history parsing are covered with mocked tests only.
+
+## Deployment scheduling
+
+- Vercel rejected the two-hour cron during production deployment because the project is on Hobby. Use a daily schedule to keep the application deployable; the requested 1–3 hour ingestion cadence still requires a Vercel plan upgrade.
 
 ## Blocking configuration
 
