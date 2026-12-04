@@ -1,4 +1,6 @@
+import math
 import os
+from datetime import date
 from typing import Any
 
 import requests
@@ -147,3 +149,85 @@ def cache_efficiency(make: str, model: str, year: int, consumption: float, sourc
         timeout=15,
     )
     _response_json(response)
+
+
+def _service_headers() -> dict[str, str]:
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        raise SupabaseError(
+            "Fuel price persistence requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+        )
+    return {
+        "apikey": SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal",
+    }
+
+
+def _upsert_service_rows(table: str, rows: list[dict[str, Any]], conflict: str) -> None:
+    headers = _service_headers()
+    for start in range(0, len(rows), 500):
+        try:
+            response = requests.post(
+                f"{SUPABASE_URL}/rest/v1/{table}",
+                headers=headers,
+                params={"on_conflict": conflict},
+                json=rows[start : start + 500],
+                timeout=30,
+            )
+        except requests.RequestException as error:
+            raise SupabaseError(f"Supabase could not save {table} rows.") from error
+        _response_json(response)
+
+
+def save_fuel_snapshot(
+    stations: list[dict[str, Any]],
+    prices: list[dict[str, Any]],
+) -> tuple[int, int]:
+    if not stations or not prices:
+        raise SupabaseError("FuelCheck snapshot contained no stations or prices to save.")
+    _upsert_service_rows("stations", stations, "id")
+    _upsert_service_rows(
+        "price_snapshots",
+        prices,
+        "station_id,fuel_type,observed_at",
+    )
+    return len(stations), len(prices)
+
+
+def get_daily_price_averages(
+    fuel_type: str,
+    region: str,
+    days: int = 90,
+) -> list[tuple[date, float]]:
+    _require_auth_config()
+    try:
+        response = requests.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/get_daily_fuel_averages",
+            headers=_auth_headers(),
+            json={
+                "p_fuel_type": fuel_type,
+                "p_region": region,
+                "p_days": days,
+            },
+            timeout=20,
+        )
+    except requests.RequestException as error:
+        raise SupabaseError("Supabase could not load regional fuel price history.") from error
+    rows = _response_json(response)
+    if not isinstance(rows, list):
+        raise SupabaseError("Supabase returned an invalid regional price history.")
+
+    averages = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise SupabaseError("Supabase returned an invalid regional price history row.")
+        try:
+            observed_day = date.fromisoformat(row["observed_day"])
+            average_cents = float(row["average_cents"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise SupabaseError("Supabase returned an invalid regional price history row.") from error
+        if not math.isfinite(average_cents) or average_cents <= 0:
+            raise SupabaseError("Supabase returned a non-positive regional price average.")
+        averages.append((observed_day, average_cents))
+    return averages

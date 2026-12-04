@@ -1,11 +1,13 @@
+import logging
 import os
+import secrets
 import time
-from typing import Optional
+from typing import Literal, Optional
 from urllib.parse import parse_qs, urlencode
 
 import pandas as pd
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,19 +15,31 @@ from starlette.middleware.sessions import SessionMiddleware
 
 load_dotenv()
 
-from app.services.analytics import (
-    build_weekly_forecast,
-    calculate_distances,
-    predict_fuel_spike,
-    process_fuel_data,
+from app.services.analytics import calculate_distances, process_fuel_data
+from app.services.fuel_api import (
+    FUEL_TYPE_NAMES,
+    FuelAPIError,
+    FuelDataSnapshot,
+    fetch_fuel_data,
+    fetch_nearby_prices,
+    fetch_prices_for_location,
+    fetch_reference_data,
+    fetch_station_prices,
 )
-from app.services.fuel_api import fetch_fuel_data, get_dummy_data
+from app.services.forecast import forecast_prices
 from app.services.map_generator import generate_cheapest_stations_map
-from app.services.route_planner import RoutePlanningError, plan_refuel, search_locations
+from app.services.route_planner import (
+    RoutePlanningError,
+    geocode_location,
+    plan_refuel,
+    search_locations,
+)
 from app.services.supabase_service import (
     SupabaseError,
+    get_daily_price_averages,
     get_vehicle_profile,
     refresh_session,
+    save_fuel_snapshot,
     save_vehicle_profile,
     sign_in,
     sign_out,
@@ -45,13 +59,9 @@ app.add_middleware(
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
+logger = logging.getLogger(__name__)
 
-FUEL_OPTIONS = {
-    "U91": "Unleaded 91",
-    "P95": "Unleaded 95",
-    "P98": "Unleaded 98",
-    "DL": "Diesel",
-}
+FUEL_OPTIONS = FUEL_TYPE_NAMES
 
 
 def _redirect(path: str, message: str | None = None, error: str | None = None) -> RedirectResponse:
@@ -128,20 +138,25 @@ def _dashboard_context(
     fuel: str | None = None,
     route_plan: dict | None = None,
     route_error: str | None = None,
+    fuel_snapshot: FuelDataSnapshot | None = None,
+    fetch_fuel: bool = True,
 ) -> HTMLResponse:
-    raw_data = fetch_fuel_data()
-    if not raw_data:
-        raw_data = get_dummy_data()
+    data_error = None
+    if fetch_fuel:
+        try:
+            fuel_snapshot = fetch_fuel_data()
+        except FuelAPIError as error:
+            logger.warning("FuelCheck data unavailable for dashboard: %s", error)
+            data_error = "Fuel price data is temporarily unavailable; no sample prices are shown."
+    raw_data = fuel_snapshot.to_fuelcheck_payload() if fuel_snapshot else {}
     df = process_fuel_data(raw_data)
 
     if lat is not None and lng is not None:
         df = calculate_distances(df, lat, lng)
 
-    prediction = predict_fuel_spike(df)
     selected_fuel = fuel if fuel in FUEL_OPTIONS else profile.get("preferred_fuel", "U91")
     selected_fuel = selected_fuel if selected_fuel in FUEL_OPTIONS else "U91"
     fuel_df = df[df["fueltype"] == selected_fuel] if not df.empty and "fueltype" in df.columns else pd.DataFrame()
-    weekly_forecast = build_weekly_forecast(fuel_df, selected_fuel)
     cheapest = None
     closest = None
 
@@ -174,8 +189,6 @@ def _dashboard_context(
             "identity": identity,
             "profile": profile,
             "fuel_options": FUEL_OPTIONS,
-            "prediction": prediction,
-            "weekly_forecast": weekly_forecast,
             "map_html": map_html,
             "has_location": lat is not None and lng is not None,
             "current_fuel": selected_fuel,
@@ -185,6 +198,14 @@ def _dashboard_context(
             "user_lng": lng,
             "route_plan": route_plan,
             "route_error": route_error,
+            "data_available": fuel_snapshot is not None,
+            "data_notice": (
+                f"Showing cached prices last updated {fuel_snapshot.age_minutes} min ago; live FuelCheck data is temporarily unavailable."
+                if fuel_snapshot and fuel_snapshot.stale
+                else f"Prices updated {fuel_snapshot.age_minutes} min ago."
+                if fuel_snapshot
+                else data_error or "Fuel price data is currently unavailable; no sample prices are shown."
+            ),
         },
     )
 
@@ -381,8 +402,8 @@ async def plan_trip(request: Request):
             raise RoutePlanningError("Enter both a starting point and a destination.")
         if not 0 <= current_fuel <= tank_capacity:
             raise RoutePlanningError(f"Fuel remaining must be between 0 and {tank_capacity:g} litres.")
-        fuel_data = fetch_fuel_data() or get_dummy_data()
-        stations = process_fuel_data(fuel_data)
+        fuel_snapshot = fetch_fuel_data()
+        stations = process_fuel_data(fuel_snapshot.to_fuelcheck_payload())
         result = plan_refuel(
             origin,
             destination,
@@ -399,22 +420,116 @@ async def plan_trip(request: Request):
             profile,
             fuel=profile["preferred_fuel"],
             route_plan=result,
+            fuel_snapshot=fuel_snapshot,
+            fetch_fuel=False,
         )
-    except (ValueError, KeyError, RoutePlanningError) as error:
+    except (ValueError, KeyError, RoutePlanningError, FuelAPIError) as error:
         return _dashboard_context(
             request,
             identity,
             profile,
             fuel=profile["preferred_fuel"],
             route_error=str(error),
+            fetch_fuel=False,
         )
 
 
-@app.get("/api/predict")
-async def get_prediction():
-    raw_data = fetch_fuel_data() or get_dummy_data()
-    df = process_fuel_data(raw_data)
-    return predict_fuel_spike(df)
+@app.get("/api/predict", include_in_schema=False)
+@app.get("/api/forecast")
+async def get_fuel_forecast(
+    fueltype: Literal["U91", "E10", "P95", "P98", "DL", "PDL", "LPG", "E85"],
+    region: Literal[
+        "sydney_metro",
+        "newcastle_hunter",
+        "wollongong_illawarra",
+        "regional_nsw",
+    ],
+    history_days: int = Query(90, ge=14, le=365),
+):
+    try:
+        observations = get_daily_price_averages(fueltype, region, history_days)
+    except SupabaseError as error:
+        logger.error("Regional fuel price history unavailable: %s", error)
+        raise HTTPException(
+            status_code=503,
+            detail="Regional fuel price history is temporarily unavailable.",
+        ) from error
+    return {
+        "fuelType": fueltype,
+        "region": region,
+        "unit": "cents/L",
+        "estimate": True,
+        **forecast_prices(observations),
+    }
+
+
+@app.get("/api/fuel/prices/nearby")
+async def nearby_fuel_prices(
+    fueltype: Literal["U91", "E10", "P95", "P98", "DL", "PDL", "LPG", "E85"] = "U91",
+    latitude: float = Query(..., ge=-90, le=90),
+    longitude: float = Query(..., ge=-180, le=180),
+    radius: int = Query(10, ge=1, le=100),
+    sortby: Literal["Price", "Distance"] = "Price",
+):
+    try:
+        snapshot = fetch_nearby_prices(fueltype, latitude, longitude, radius, sortby)
+    except FuelAPIError as error:
+        raise HTTPException(status_code=502, detail="Nearby fuel prices are unavailable.") from error
+    return snapshot.to_public_payload()
+
+
+@app.get("/api/fuel/prices/location")
+async def fuel_prices_for_location(
+    fueltype: Literal["U91", "E10", "P95", "P98", "DL", "PDL", "LPG", "E85"],
+    namedlocation: str = Query(..., min_length=1, max_length=200),
+    sortby: Literal["Price", "Distance"] = "Price",
+    radius: int = Query(10, ge=1, le=100),
+):
+    try:
+        snapshot = fetch_prices_for_location(fueltype, namedlocation, sortby)
+    except FuelAPIError as error:
+        raise HTTPException(status_code=502, detail="Fuel prices for this location are unavailable.") from error
+    if snapshot.prices:
+        return snapshot.to_public_payload()
+
+    try:
+        latitude, longitude = geocode_location(namedlocation)
+    except RoutePlanningError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    try:
+        nearby = fetch_nearby_prices(
+            fueltype,
+            latitude,
+            longitude,
+            radius,
+            sortby,
+        )
+    except FuelAPIError as error:
+        raise HTTPException(status_code=502, detail="Nearby fuel prices are unavailable.") from error
+    result = nearby.to_public_payload()
+    result["locationFallback"] = True
+    result["notice"] = (
+        f"FuelCheck returned no direct matches for {namedlocation}; showing stations "
+        f"within {radius} km of the matched location."
+    )
+    return result
+
+
+@app.get("/api/fuel/prices/station/{station_code}")
+async def fuel_station_prices(station_code: str):
+    try:
+        return fetch_station_prices(station_code).to_public_payload()
+    except FuelAPIError as error:
+        raise HTTPException(status_code=502, detail="Station fuel prices are unavailable.") from error
+
+
+@app.get("/api/fuel/reference")
+async def fuel_reference_data():
+    try:
+        reference = fetch_reference_data()
+    except FuelAPIError as error:
+        raise HTTPException(status_code=502, detail="Fuel reference data is unavailable.") from error
+    return reference.model_dump()
 
 
 @app.get("/api/locations")
@@ -434,3 +549,37 @@ async def get_location_suggestions(request: Request, q: str = ""):
         return search_locations(query)
     except RoutePlanningError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@app.get("/api/cron/fuel-snapshot")
+async def store_fuel_snapshot(request: Request):
+    cron_secret = os.getenv("CRON_SECRET", "")
+    if not cron_secret:
+        raise HTTPException(status_code=503, detail="Scheduled fuel ingestion is not configured.")
+    if not secrets.compare_digest(
+        request.headers.get("authorization", ""),
+        f"Bearer {cron_secret}",
+    ):
+        raise HTTPException(status_code=401, detail="Unauthorized.")
+
+    try:
+        snapshot = fetch_fuel_data(force_refresh=True)
+    except FuelAPIError as error:
+        logger.error("Scheduled FuelCheck fetch failed: %s", error)
+        raise HTTPException(status_code=502, detail="FuelCheck snapshot could not be fetched.") from error
+    if snapshot.stale:
+        raise HTTPException(status_code=502, detail="A stale snapshot was not written.")
+    try:
+        station_count, price_count = save_fuel_snapshot(
+            snapshot.station_rows(),
+            snapshot.price_rows(),
+        )
+    except SupabaseError as error:
+        logger.error("Scheduled fuel snapshot persistence failed: %s", error)
+        raise HTTPException(status_code=503, detail="Fuel snapshot could not be persisted.") from error
+
+    return {
+        "stations_saved": station_count,
+        "prices_saved": price_count,
+        "fetched_at": snapshot.fetched_at.isoformat(),
+    }

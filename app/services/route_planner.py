@@ -96,6 +96,10 @@ def _geocode(address: str) -> tuple[float, float]:
     raise RoutePlanningError(f"Could not find an Australian address for '{address}'.")
 
 
+def geocode_location(address: str) -> tuple[float, float]:
+    return _geocode(address)
+
+
 def _point_route_distance(
     latitude: float, longitude: float, route_coordinates: list[list[float]]
 ) -> tuple[float, float]:

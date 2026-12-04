@@ -34,16 +34,17 @@ Predictive Fuel Cycle Tracker & Dashboard for New South Wales.
    ```bash
    cp .env.example .env
    ```
-   In `.env`, set `SUPABASE_URL`, either `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and a unique random `SESSION_SECRET`. Set `COOKIE_SECURE=true` when serving the app over HTTPS. Keep the service-role key and all provider credentials server-side; never put them in HTML or browser JavaScript. The Vercel Supabase integration provides `SUPABASE_PUBLISHABLE_KEY`, which the app accepts as a fallback.
+   In `.env`, set `SUPABASE_URL`, either `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, a unique random `SESSION_SECRET`, and `CRON_SECRET`. Set `COOKIE_SECURE=true` when serving the app over HTTPS. Keep the service-role key, cron secret, and all provider credentials server-side; never put them in HTML or browser JavaScript. The Vercel Supabase integration provides `SUPABASE_PUBLISHABLE_KEY`, which the app accepts as a fallback.
 
-   In the Supabase dashboard, enable email confirmations and configure the project Site URL and allowed redirect URLs for the host serving ServoMate. Then run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor. The profile table is protected by row-level security; the server-only service key is used for shared vehicle reference caching.
+   In the Supabase dashboard, enable email confirmations and configure the project Site URL and allowed redirect URLs for the host serving ServoMate. Then run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor. The profile and preference tables use row-level security; the server-only service key is used for shared vehicle reference caching and fuel-price snapshot ingestion.
 
 5. **Configure data providers**
    - To fetch model fuel-consumption references from the Australian Green Vehicle Guide, set `GVG_LOGIN` and `GVG_PASSWORD` if you have authorized web-service credentials. Lookup results are cached in Supabase. If lookup is unavailable, enter the vehicle's observed L/100 km manually. GVG values are ADR test-cycle references, not a promise of real-world consumption; confirm the service's data-use terms before caching or redistributing its data.
    - Starting-point and destination suggestions and geocoding use Photon with an Australia filter; routes use OSRM, all using OpenStreetMap data. The map also uses OpenStreetMap tiles. Public endpoints have usage policies, community-maintained coverage, and no production SLA; configure hosted providers before deploying for significant traffic. Set `APP_USER_AGENT` to a descriptive app identifier with contact details.
-   - Configure `NSW_AUTH_HEADER` with your NSW FuelCheck Basic Auth value to use live fuel prices. Without it, the dashboard uses sample data.
+   - Configure `NSW_AUTH_HEADER` with your NSW API consumer Basic Auth value and `NSW_API_BASE_URL` (defaults to `https://api.onegov.nsw.gov.au`) to use FuelPriceCheck v2. Fuel data is requested server-side, cached, validated, and normalized. If FuelCheck is unavailable and there is no cached response, the app shows an unavailable state; it does not substitute sample fuel prices.
+   - The Vercel Cron configuration refreshes and persists a full snapshot every two hours. The endpoint requires `CRON_SECRET` and `SUPABASE_SERVICE_ROLE_KEY`. Vercel Hobby currently permits daily cron schedules only; a plan supporting more frequent runs is required for the configured interval.
 
-Weekly actual prices are daily averages of timestamped station prices. Estimates from today onward carry forward the latest available average and use this week's observed trend when available. They are indicative estimates, not an ML forecast or a record of historical prices.
+The dashboard does not show a forecast until regional snapshot history is available. The `/api/forecast` endpoint (also available at the legacy `/api/predict` path) requires `fueltype` and `region` query parameters and returns an honest `no_data` or `limited_data` state when history is insufficient. Regional estimates are approximate market groupings based on distance from Sydney, Newcastle, and Wollongong; see [`docs/DECISIONS.md`](./docs/DECISIONS.md).
 
 6. **Run the Application**
    ```bash
@@ -55,5 +56,5 @@ Weekly actual prices are daily averages of timestamped station prices. Estimates
 
 Create an account and confirm the email, sign in, and add your vehicle profile. The preferred fuel type is used by default. For route planning, enter origin, destination, and the current fuel remaining in litres; the planner estimates range using the profile's consumption and keeps a 15% reserve.
 
-## Expanding the Prediction Engine
-The predictive logic is located in `app/services/analytics.py` -> `predict_fuel_spike(df)`. It currently uses a placeholder threshold logic. You can expand this by integrating an ML model or more complex time-series analysis logic!
+## Forecast API
+The pure forecasting engine is in `app/services/forecast.py`. Request a regional estimate with `/api/forecast?fueltype=U91&region=sydney_metro`; supported regions are `sydney_metro`, `newcastle_hunter`, `wollongong_illawarra`, and `regional_nsw`. The response includes backtest metrics, seven daily estimates and 80% bands, and explicit `no_data` or `limited_data` states.

@@ -578,6 +578,16 @@ button {
     color: #b42318;
 }
 
+.form-message.data-status {
+    background: rgba(255, 159, 10, 0.14);
+    color: #794700;
+}
+
+.form-message.data-status.unavailable {
+    background: rgba(255, 59, 48, 0.12);
+    color: #8f1d17;
+}
+
 @media (max-width: 768px) {
     .app-header {
         flex-direction: column;

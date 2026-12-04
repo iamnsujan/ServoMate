@@ -33,47 +33,16 @@
         </header>
 
         <main class="app-main">
-            <!-- Spike Prediction -->
-            <section class="glass-panel prediction-panel {% if prediction.imminent_spike %}alert{% else %}safe{% endif %}">
+            <p class="form-message data-status {% if not data_available %}unavailable{% endif %}" role="status">
+                {{ data_notice }}
+            </p>
+            <section class="glass-panel forecast-panel">
                 <div class="panel-header">
-                    <h2>Fuel Cycle Forecast</h2>
-                    <span class="status-tag">{{ prediction.recommendation }}</span>
+                    <h2>Seven-day fuel forecast</h2>
                 </div>
-                <div class="prediction-meter">
-                    <div class="meter-labels">
-                        <span>Low Risk</span>
-                        <span>Spike Imminent ({{ prediction.probability }}%)</span>
-                    </div>
-                    <div class="meter-bar">
-                        <div class="meter-fill" style="width: {{ prediction.probability }}%"></div>
-                    </div>
-                </div>
-                <div class="weekly-forecast">
-                    <h3>Daily prices this week (c/L)</h3>
-                    <p class="forecast-note">Actuals use reported station updates. Forecasts from today onward use the latest available average and this week's observed trend.</p>
-                    <div class="forecast-chart">
-                        <canvas id="fuel-forecast-chart" role="img" aria-label="Actual and forecast fuel prices by day this week"></canvas>
-                    </div>
-                    <div class="forecast-table-wrap">
-                        <table class="forecast-table">
-                            <thead>
-                                <tr><th>Day</th><th>Actual average</th><th>Forecast</th></tr>
-                            </thead>
-                            <tbody>
-                                {% for day in weekly_forecast.rows %}
-                                <tr>
-                                    <th scope="row">{{ day.label }}</th>
-                                    <td>{% if day.actual is not none %}{{ day.actual }}{% else %}—{% endif %}</td>
-                                    <td>{% if day.forecast is not none %}{{ day.forecast }}{% else %}—{% endif %}</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% if not weekly_forecast.has_data %}
-                    <p class="forecast-note">No fuel price data is currently available for this fuel type.</p>
-                    {% endif %}
-                </div>
+                <p class="forecast-note" role="status">
+                    Forecasts are estimates based on saved regional price history. At least 14 days of snapshots are needed; until then, no forecast is shown.
+                </p>
             </section>
 
             <!-- Fuel Type Selector -->
@@ -175,51 +144,7 @@
         </main>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script>
-        const weeklyForecast = {{ weekly_forecast | tojson }};
-        const forecastCanvas = document.getElementById("fuel-forecast-chart");
-        if (forecastCanvas && weeklyForecast.has_data && window.Chart) {
-            new Chart(forecastCanvas, {
-                type: "line",
-                data: {
-                    labels: weeklyForecast.labels,
-                    datasets: [
-                        {
-                            label: "Actual average",
-                            data: weeklyForecast.actual,
-                            borderColor: "#0071e3",
-                            backgroundColor: "rgba(0, 113, 227, 0.12)",
-                            pointRadius: 3,
-                            tension: 0.25,
-                            spanGaps: false
-                        },
-                        {
-                            label: "Forecast",
-                            data: weeklyForecast.forecast,
-                            borderColor: "#ff9f0a",
-                            backgroundColor: "rgba(255, 159, 10, 0.12)",
-                            borderDash: [6, 4],
-                            pointRadius: 3,
-                            tension: 0.25,
-                            spanGaps: false
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    interaction: { mode: "index", intersect: false },
-                    scales: {
-                        y: {
-                            title: { display: true, text: "Price (c/L)" },
-                            suggestedMin: 100
-                        }
-                    }
-                }
-            });
-        }
-
         function getLocation() {
             const btn = document.getElementById('locate-btn');
             if(btn) {
