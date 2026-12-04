@@ -13,8 +13,13 @@
             <div class="header-content">
                 <h1>ServoMate</h1>
                 <p>New South Wales Fuel Intelligence</p>
+                <p class="account-greeting">Signed in as {{ identity.email }} · {{ profile.vehicle_make }} {{ profile.vehicle_model }} ({{ profile.model_year }})</p>
             </div>
             <div class="header-actions">
+                <a class="glass-btn" href="/profile">Vehicle profile</a>
+                <form action="/auth/logout" method="post">
+                    <button class="glass-btn" type="submit">Sign out</button>
+                </form>
                 {% if not has_location %}
                 <button id="locate-btn" class="glass-btn primary" onclick="getLocation()">
                     <span class="icon">📍</span> Use My Location
@@ -28,29 +33,67 @@
         </header>
 
         <main class="app-main">
-            <!-- Spike Prediction -->
-            <section class="glass-panel prediction-panel {% if prediction.imminent_spike %}alert{% else %}safe{% endif %}">
+            <p class="form-message data-status {% if not data_available %}unavailable{% endif %}" role="status">
+                {{ data_notice }}
+            </p>
+            <section class="glass-panel forecast-panel">
                 <div class="panel-header">
-                    <h2>Fuel Cycle Forecast</h2>
-                    <span class="status-tag">{{ prediction.recommendation }}</span>
+                    <h2>Seven-day fuel forecast</h2>
                 </div>
-                <div class="prediction-meter">
-                    <div class="meter-labels">
-                        <span>Low Risk</span>
-                        <span>Spike Imminent ({{ prediction.probability }}%)</span>
-                    </div>
-                    <div class="meter-bar">
-                        <div class="meter-fill" style="width: {{ prediction.probability }}%"></div>
-                    </div>
-                </div>
+                <p class="forecast-note" role="status">
+                    Forecasts are estimates based on saved regional price history. At least 14 days of snapshots are needed; until then, no forecast is shown.
+                </p>
             </section>
 
             <!-- Fuel Type Selector -->
             <section class="fuel-selector">
-                <button class="fuel-btn {% if current_fuel == 'U91' %}active{% endif %}" onclick="changeFuel('U91')">Unleaded 91</button>
-                <button class="fuel-btn {% if current_fuel == 'E10' %}active{% endif %}" onclick="changeFuel('E10')">E10</button>
-                <button class="fuel-btn {% if current_fuel == 'P98' %}active{% endif %}" onclick="changeFuel('P98')">Premium 98</button>
-                <button class="fuel-btn {% if current_fuel == 'DL' %}active{% endif %}" onclick="changeFuel('DL')">Diesel</button>
+                {% for code, label in fuel_options.items() %}
+                <button class="fuel-btn {% if current_fuel == code %}active{% endif %}" onclick="changeFuel('{{ code }}')">{{ label }}</button>
+                {% endfor %}
+            </section>
+
+            <section class="glass-panel trip-panel">
+                <div class="panel-header">
+                    <h2>Plan a refuel stop</h2>
+                    <span class="status-tag">{{ profile.consumption_l_per_100km }} L/100 km · {{ profile.tank_capacity_l }} L tank</span>
+                </div>
+                <form class="trip-form" action="/plan" method="post">
+                    <div class="location-field">
+                        <label for="origin-input">Starting point</label>
+                        <input id="origin-input" type="text" name="origin" placeholder="e.g. Sydney Town Hall" autocomplete="off" maxlength="200" aria-autocomplete="list" aria-controls="origin-suggestions" aria-expanded="false" required>
+                        <ul id="origin-suggestions" class="location-suggestions" role="list" hidden></ul>
+                    </div>
+                    <div class="location-field">
+                        <label for="destination-input">Destination</label>
+                        <input id="destination-input" type="text" name="destination" placeholder="e.g. Canberra" autocomplete="off" maxlength="200" aria-autocomplete="list" aria-controls="destination-suggestions" aria-expanded="false" required>
+                        <ul id="destination-suggestions" class="location-suggestions" role="list" hidden></ul>
+                    </div>
+                    <label>Fuel remaining (litres)
+                        <input type="number" name="current_fuel_l" min="0" max="{{ profile.tank_capacity_l }}" step="0.1" placeholder="e.g. 20" required>
+                    </label>
+                    <button class="glass-btn primary" type="submit">Find fuel on my route</button>
+                </form>
+                <p class="field-hint">Type at least 3 characters for Australian location suggestions from community-maintained OpenStreetMap data.</p>
+                <p class="route-disclaimer">Uses your vehicle’s {{ fuel_options[profile.preferred_fuel] }} preference and keeps a {{ 15 }}% estimated range reserve.</p>
+                {% if route_error %}<p class="form-message error">{{ route_error }}</p>{% endif %}
+                {% if route_plan %}
+                <div class="route-result">
+                    <p><strong>{{ route_plan.origin }}</strong> to <strong>{{ route_plan.destination }}</strong> · {{ route_plan.distance_km }} km · about {{ route_plan.duration_min }} min</p>
+                    <p>Estimated usable range with reserve: {{ route_plan.reachable_km }} km. Fuel type: {{ route_plan.fuel_type_label }}.</p>
+                    {% if route_plan.recommendation %}
+                    <article class="station-recommendation">
+                        <h3>Cheapest reachable stop</h3>
+                        <p><strong>{{ route_plan.recommendation.name }}</strong>{% if route_plan.recommendation.brand %} · {{ route_plan.recommendation.brand }}{% endif %}</p>
+                        {% if route_plan.recommendation.address %}<p>{{ route_plan.recommendation.address }}</p>{% endif %}
+                        <p>{{ route_plan.recommendation.price }}c/L · {{ route_plan.recommendation.distance_from_start_km }} km along the route · approx. {{ route_plan.recommendation.detour_km }} km detour</p>
+                        <p>Estimated fuel remaining on arrival: {{ route_plan.recommendation.fuel_remaining_at_station_l }} L</p>
+                        <a href="https://www.google.com/maps/dir/?api=1&destination={{ route_plan.recommendation.lat }},{{ route_plan.recommendation.lng }}" target="_blank" rel="noopener noreferrer">Navigate to station</a>
+                    </article>
+                    {% else %}
+                    <p class="form-message error">No matching {{ route_plan.fuel_type_label }} station was found on the route within your estimated range and the 15% reserve.</p>
+                    {% endif %}
+                </div>
+                {% endif %}
             </section>
 
             <!-- Stats Grid -->
@@ -63,7 +106,7 @@
                         <h4>Lowest Price</h4>
                         {% if cheapest %}
                             <div class="stat-value">{{ cheapest.price }}<span>c</span></div>
-                            <div class="stat-subtext">{{ cheapest.name }}</div>
+                            <div class="stat-subtext">{{ cheapest.name }}{% if cheapest.dist is not none %} • {{ cheapest.dist }} km away{% endif %}</div>
                         {% else %}
                             <div class="stat-value">--</div>
                             <div class="stat-subtext">No data available</div>
@@ -90,6 +133,10 @@
 
             <!-- Interactive Map -->
             <section class="glass-panel map-panel">
+                <div class="map-heading">
+                    <h2>Fuel stations</h2>
+                    <p>{% if has_location %}Showing the top 10 cheapest and top 10 nearest stations for {{ fuel_options[current_fuel] }}.{% else %}Showing the top 10 cheapest stations. Add your location to include the 10 nearest stations.{% endif %}</p>
+                </div>
                 <div class="map-container">
                     {{ map_html | safe }}
                 </div>
@@ -135,6 +182,88 @@
             urlParams.set('fuel', fuel);
             window.location.search = urlParams.toString();
         }
+
+        function setupLocationAutocomplete(inputId, suggestionsId) {
+            const input = document.getElementById(inputId);
+            const suggestions = document.getElementById(suggestionsId);
+            let debounceTimer;
+            let controller;
+
+            function closeSuggestions() {
+                suggestions.hidden = true;
+                input.setAttribute("aria-expanded", "false");
+            }
+
+            function showMessage(message) {
+                const item = document.createElement("li");
+                item.className = "location-suggestion-status";
+                item.setAttribute("role", "status");
+                item.textContent = message;
+                suggestions.replaceChildren(item);
+                suggestions.hidden = false;
+                input.setAttribute("aria-expanded", "true");
+            }
+
+            input.addEventListener("input", () => {
+                clearTimeout(debounceTimer);
+                controller?.abort();
+                suggestions.replaceChildren();
+                closeSuggestions();
+
+                const query = input.value.trim();
+                if (query.length < 3) return;
+
+                debounceTimer = setTimeout(async () => {
+                    controller = new AbortController();
+                    try {
+                        const response = await fetch(`/api/locations?q=${encodeURIComponent(query)}`, {
+                            signal: controller.signal
+                        });
+                        const locations = await response.json();
+                        if (!response.ok) {
+                            throw new Error(locations.detail || "Location search failed.");
+                        }
+                        if (input.value.trim() !== query) return;
+                        if (!Array.isArray(locations)) {
+                            throw new Error("Location search returned an invalid response.");
+                        }
+                        if (locations.length === 0) {
+                            showMessage("No Australian locations found.");
+                            return;
+                        }
+
+                        for (const location of locations) {
+                            const item = document.createElement("li");
+                            const button = document.createElement("button");
+                            button.type = "button";
+                            button.textContent = location;
+                            button.addEventListener("click", () => {
+                                input.value = location;
+                                closeSuggestions();
+                                input.focus();
+                            });
+                            item.append(button);
+                            suggestions.append(item);
+                        }
+                        suggestions.hidden = false;
+                        input.setAttribute("aria-expanded", "true");
+                    } catch (error) {
+                        if (error.name === "AbortError") return;
+                        showMessage(error.message || "Location search failed.");
+                    }
+                }, 600);
+            });
+
+            input.addEventListener("keydown", (event) => {
+                if (event.key === "Escape") closeSuggestions();
+            });
+            document.addEventListener("click", (event) => {
+                if (!input.parentElement.contains(event.target)) closeSuggestions();
+            });
+        }
+
+        setupLocationAutocomplete("origin-input", "origin-suggestions");
+        setupLocationAutocomplete("destination-input", "destination-suggestions");
     </script>
 </body>
 </html>

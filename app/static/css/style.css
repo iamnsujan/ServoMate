@@ -129,6 +129,52 @@ button {
     margin-bottom: 2rem;
 }
 
+.weekly-forecast {
+    margin-top: 1.8rem;
+    padding-top: 1.4rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.weekly-forecast h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.35rem;
+}
+
+.forecast-note {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin-bottom: 0.8rem;
+}
+
+.forecast-chart {
+    height: 240px;
+    position: relative;
+}
+
+.forecast-table-wrap {
+    overflow-x: auto;
+    margin-top: 0.8rem;
+}
+
+.forecast-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    text-align: left;
+}
+
+.forecast-table th,
+.forecast-table td {
+    padding: 0.55rem 0.7rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+}
+
+.forecast-table thead th {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
 .panel-header {
     display: flex;
     justify-content: space-between;
@@ -304,6 +350,21 @@ button {
     padding: 0.5rem;
 }
 
+.map-heading {
+    padding: 0.9rem 1rem 0.7rem;
+}
+
+.map-heading h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.map-heading p {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin-top: 0.2rem;
+}
+
 .map-container {
     height: 500px;
     border-radius: 18px;
@@ -317,6 +378,216 @@ button {
     border: none !important;
 }
 
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.header-actions form {
+    display: inline-flex;
+}
+
+.account-greeting {
+    font-size: 0.85rem !important;
+    margin-top: 0.4rem;
+}
+
+.trip-panel {
+    margin-bottom: 2rem;
+}
+
+.trip-form,
+.stacked-form {
+    display: grid;
+    gap: 1rem;
+}
+
+.trip-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+}
+
+.location-field {
+    position: relative;
+    min-width: 0;
+}
+
+.trip-form label,
+.stacked-form label {
+    display: grid;
+    gap: 0.4rem;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.trip-form input,
+.stacked-form input,
+.stacked-form select {
+    width: 100%;
+    min-width: 0;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.8);
+    color: var(--text-primary);
+    font: inherit;
+}
+
+.location-suggestions {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 0.35rem);
+    left: 0;
+    width: 100%;
+    max-height: 15rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0.3rem;
+    list-style: none;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.location-suggestions[hidden] {
+    display: none;
+}
+
+.location-suggestions li + li {
+    border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.location-suggestions button {
+    width: 100%;
+    padding: 0.65rem 0.75rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.location-suggestions button:hover,
+.location-suggestions button:focus-visible {
+    background: rgba(0, 113, 227, 0.08);
+    outline: none;
+}
+
+.location-suggestion-status {
+    padding: 0.65rem 0.75rem;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+}
+
+.route-disclaimer,
+.field-hint {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin-top: 0.8rem;
+}
+
+.route-result {
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+    margin-top: 1.3rem;
+    padding-top: 1rem;
+}
+
+.station-recommendation {
+    margin-top: 1rem;
+    padding: 1.1rem;
+    border-radius: 14px;
+    background: rgba(52, 199, 89, 0.1);
+}
+
+.station-recommendation h3 {
+    margin-bottom: 0.5rem;
+}
+
+.station-recommendation a,
+.account-heading a {
+    color: var(--accent-blue);
+    font-weight: 600;
+}
+
+.account-wrapper {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 3rem 1.5rem;
+}
+
+.account-heading {
+    margin-bottom: 1.5rem;
+}
+
+.account-heading h1 {
+    font-size: 2.3rem;
+    letter-spacing: -0.04em;
+}
+
+.auth-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+}
+
+.auth-panel h2 {
+    margin-bottom: 0.5rem;
+}
+
+.auth-panel > p {
+    color: var(--text-secondary);
+    margin-bottom: 1rem;
+}
+
+.profile-panel {
+    max-width: 900px;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.profile-actions {
+    display: flex;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+}
+
+.form-message {
+    padding: 0.8rem 1rem;
+    border-radius: 10px;
+    margin: 0 0 1rem;
+}
+
+.form-message.success {
+    background: rgba(52, 199, 89, 0.14);
+    color: #248a3d;
+}
+
+.form-message.error {
+    background: rgba(255, 59, 48, 0.12);
+    color: #b42318;
+}
+
+.form-message.data-status {
+    background: rgba(255, 159, 10, 0.14);
+    color: #794700;
+}
+
+.form-message.data-status.unavailable {
+    background: rgba(255, 59, 48, 0.12);
+    color: #8f1d17;
+}
+
 @media (max-width: 768px) {
     .app-header {
         flex-direction: column;
@@ -326,5 +597,15 @@ button {
     
     .stats-grid {
         grid-template-columns: 1fr;
+    }
+
+    .auth-grid,
+    .form-row,
+    .trip-form {
+        grid-template-columns: 1fr;
+    }
+
+    .header-actions {
+        justify-content: flex-start;
     }
 }
